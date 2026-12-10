@@ -471,23 +471,37 @@ PlasmoidItem {
                 ColumnLayout {
                     spacing: 0
                     Layout.fillWidth: true
-                    PlasmaComponents3.Label {
-                        text: root.cellular ? ((root.cellular.operator || "?") + "  ·  " + root.cellular.net
-                                               + (root.cellular.frequency ? "  ·  " + root.cellular.frequency
-                                                  : (root.cellular.band ? " " + root.cellular.band : ""))) : ""
-                        font.bold: true
-                        font.family: root.fam
-                        font.pointSize: root.fs
-                        font.capitalization: root.caps
-                        font.letterSpacing: root.letterGap
-                        elide: Text.ElideRight
+                    RowLayout {
                         Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        PlasmaComponents3.Label {
+                            text: root.cellular ? ((root.cellular.operator || "?") + " · " + root.cellular.net
+                                                   + (root.cellular.frequency ? " · " + root.cellular.frequency
+                                                      : (root.cellular.band ? " " + root.cellular.band : ""))) : ""
+                            font.bold: true
+                            font.family: root.fam
+                            font.pointSize: root.fs
+                            font.capitalization: root.caps
+                            font.letterSpacing: root.letterGap
+                            horizontalAlignment: Text.AlignLeft
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: parent.width * 0.68
+                        }
+                        PlasmaComponents3.Label {
+                            text: root.cellular ? ((root.cellular.rsrp !== null ? "R " + root.cellular.rsrp + "dBm" : "")
+                                                   + (root.cellular.sinr !== null ? (root.cellular.rsrp !== null ? " / " : "") + "S " + root.cellular.sinr + "dB" : "")) : ""
+                            visible: text !== ""
+                            font.family: root.fam
+                            font.pointSize: Math.max(6, root.fsSmall * 0.7)
+                            font.capitalization: root.caps
+                            font.letterSpacing: 0
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: parent.width * 0.32
+                        }
                     }
                     PlasmaComponents3.Label {
-                        text: root.cellular ? ((root.cellular.rsrp !== null ? "RSRP " + root.cellular.rsrp + " dBm" : "")
-                                               + (root.cellular.sinr !== null ? (root.cellular.rsrp !== null ? "  ·  " : "") + "SINR " + root.cellular.sinr + " dB" : "")
-                                               + ((root.cellular.rsrp !== null || root.cellular.sinr !== null) ? "  ·  " : "")
-                                               + root.cellular.quality + " signal"
+                        text: root.cellular ? (root.cellular.quality + " signal"
                                                + (root.cellular.ip ? "  ·  " + root.cellular.ip : "")) : ""
                         opacity: root.styled ? 0.9 : 0.7
                         font.family: root.fam
