@@ -1,0 +1,12 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Cudy Router: Update and preview",
+            "type": "shell",
+            "command": "${workspaceFolder}/update-preview.sh",
+            "problemMatcher": [],
+            "group": "build"
+        }
+    ]
+}

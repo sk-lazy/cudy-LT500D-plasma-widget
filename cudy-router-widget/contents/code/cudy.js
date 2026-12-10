@@ -296,6 +296,20 @@ function mapDevice(rec) {
 
 var QUALITY = ["Very poor", "Poor", "Fair", "Good", "Excellent"];
 
+var LTE_BAND_FREQUENCIES = {
+    "1": "2100 MHz",
+    "3": "1800 MHz",
+    "7": "2600 MHz",
+    "8": "900 MHz",
+    "20": "800 MHz",
+    "28": "700 MHz",
+    "32": "1500 MHz (downlink only)",
+    "38": "2600 MHz",
+    "40": "2300 MHz",
+    "41": "2500 MHz",
+    "42": "3500 MHz"
+};
+
 function signalBars(rsrp) {
     if (rsrp === null) return 0;
     if (rsrp >= -85) return 4;
@@ -309,12 +323,18 @@ function signalBars(rsrp) {
 function mapCellular(raw) {
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
     var rsrp = num(raw.rsrp);
+    var sinr = num(raw.sinr);
+    var band = raw.band ? String(raw.band) : "";
+    var bandNumber = band.replace(/^B/i, "");
     var bars = signalBars(rsrp);
     return {
         operator: raw.reg_status ? String(raw.reg_status) : "",
         ip: raw.inetip ? String(raw.inetip) : "",
         net: raw.net ? String(raw.net) : "",
-        band: raw.band ? String(raw.band) : "",
+        band: band,
+        frequency: LTE_BAND_FREQUENCIES[bandNumber] || "",
+        rsrp: rsrp,
+        sinr: sinr,
         bars: bars,
         quality: rsrp === null ? "Unknown" : QUALITY[bars]
     };

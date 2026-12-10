@@ -47,7 +47,20 @@ kquitapp6 plasmashell; kstart plasmashell
 ```
 
 Add **Cudy Router** to the desktop or a panel like any other widget.
-To try it in a window first: `plasmoidviewer -a cudy-router-widget`.
+To preview the source package in a window without installing it, run:
+
+```sh
+./preview.sh
+```
+
+This uses `plasmoidviewer` (provided by the KDE Plasma development tools). Extra
+`plasmoidviewer` options can be passed through, for example
+`./preview.sh --formfactor horizontal`.
+
+To upgrade the installed widget and then open the preview, run
+`./update-preview.sh`. In VS Code, choose **Tasks: Run Task** from the Command
+Palette and select **Cudy Router: Update and preview**, or select the same
+configuration in **Run and Debug**.
 
 To remove it: `kpackagetool6 --type Plasma/Applet --remove org.kde.plasma.cudyrouter`
 

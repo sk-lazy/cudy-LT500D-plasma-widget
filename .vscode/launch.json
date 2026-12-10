@@ -1,0 +1,12 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Cudy Router: Update and preview",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "${workspaceFolder}/update-preview.sh",
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}

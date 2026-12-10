@@ -473,7 +473,8 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     PlasmaComponents3.Label {
                         text: root.cellular ? ((root.cellular.operator || "?") + "  ·  " + root.cellular.net
-                                               + (root.cellular.band ? " " + root.cellular.band : "")) : ""
+                                               + (root.cellular.frequency ? "  ·  " + root.cellular.frequency
+                                                  : (root.cellular.band ? " " + root.cellular.band : ""))) : ""
                         font.bold: true
                         font.family: root.fam
                         font.pointSize: root.fs
@@ -483,7 +484,10 @@ PlasmoidItem {
                         Layout.fillWidth: true
                     }
                     PlasmaComponents3.Label {
-                        text: root.cellular ? (root.cellular.quality + " signal"
+                        text: root.cellular ? ((root.cellular.rsrp !== null ? "RSRP " + root.cellular.rsrp + " dBm" : "")
+                                               + (root.cellular.sinr !== null ? (root.cellular.rsrp !== null ? "  ·  " : "") + "SINR " + root.cellular.sinr + " dB" : "")
+                                               + ((root.cellular.rsrp !== null || root.cellular.sinr !== null) ? "  ·  " : "")
+                                               + root.cellular.quality + " signal"
                                                + (root.cellular.ip ? "  ·  " + root.cellular.ip : "")) : ""
                         opacity: root.styled ? 0.9 : 0.7
                         font.family: root.fam
