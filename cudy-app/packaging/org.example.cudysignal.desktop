@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Cudy Signal
+Comment=Cellular signal status for Cudy routers
+Exec=cudy-signal
+Icon=network-cellular
+Categories=Network;Utility;
+Terminal=false
