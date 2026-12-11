@@ -7,6 +7,16 @@
             "command": "${workspaceFolder}/update-preview.sh",
             "problemMatcher": [],
             "group": "build"
+        },
+        {
+            "label": "Cudy Router: Update widget",
+            "type": "shell",
+            "command": "kpackagetool6",
+            "args": [
+                "--type", "Plasma/Applet",
+                "--upgrade", "${workspaceFolder}/cudy-router-widget"
+            ],
+            "problemMatcher": []
         }
     ]
 }
