@@ -306,7 +306,11 @@ void RouterBackend::fetchCellular()
                                             QStringLiteral("Fair"), QStringLiteral("Good"),
                                             QStringLiteral("Excellent")};
             m_quality = m_rsrp.isValid() ? levels.at(m_bars) : QStringLiteral("Unknown");
-            m_lastUpdate = QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
+            const QDateTime updatedAt = QDateTime::currentDateTime();
+            const QLocale locale;
+            m_lastUpdate = locale.toString(updatedAt.date(), QLocale::ShortFormat)
+                           + QLatin1Char(' ')
+                           + locale.toString(updatedAt.time(), QStringLiteral("HH:mm:ss"));
             m_errorMessage.clear();
             setBusy(false);
             emit statusChanged();
