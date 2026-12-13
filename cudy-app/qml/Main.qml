@@ -132,7 +132,7 @@ ApplicationWindow {
                     return { min: center - span / 2, max: center + span / 2 };
                 }
 
-                function drawSeries(ctx, samples, key, color, range, left, top, plotWidth, plotHeight, startTime, endTime) {
+                function drawSeries(ctx, samples, key, color, range, left, top, plotWidth, plotHeight, startTime, endTime, fillOnly) {
                     let segment = [];
                     function drawSegment(points) {
                         if (points.length === 0) return;
@@ -144,24 +144,26 @@ ApplicationWindow {
                             coordinates.push({ x: x, y: y });
                         }
 
-                        ctx.beginPath();
-                        ctx.moveTo(coordinates[0].x, top + plotHeight);
-                        for (let j = 0; j < coordinates.length; ++j)
-                            ctx.lineTo(coordinates[j].x, coordinates[j].y);
-                        ctx.lineTo(coordinates[coordinates.length - 1].x, top + plotHeight);
-                        ctx.closePath();
-                        ctx.fillStyle = color;
-                        ctx.globalAlpha = 0.16;
-                        ctx.fill();
-
-                        ctx.beginPath();
-                        ctx.moveTo(coordinates[0].x, coordinates[0].y);
-                        for (let j = 1; j < coordinates.length; ++j)
-                            ctx.lineTo(coordinates[j].x, coordinates[j].y);
-                        ctx.strokeStyle = color;
-                        ctx.lineWidth = 1.5;
-                        ctx.globalAlpha = 1;
-                        ctx.stroke();
+                        if (fillOnly) {
+                            ctx.beginPath();
+                            ctx.moveTo(coordinates[0].x, top + plotHeight);
+                            for (let j = 0; j < coordinates.length; ++j)
+                                ctx.lineTo(coordinates[j].x, coordinates[j].y);
+                            ctx.lineTo(coordinates[coordinates.length - 1].x, top + plotHeight);
+                            ctx.closePath();
+                            ctx.fillStyle = color;
+                            ctx.globalAlpha = 0.16;
+                            ctx.fill();
+                        } else {
+                            ctx.beginPath();
+                            ctx.moveTo(coordinates[0].x, coordinates[0].y);
+                            for (let j = 1; j < coordinates.length; ++j)
+                                ctx.lineTo(coordinates[j].x, coordinates[j].y);
+                            ctx.strokeStyle = color;
+                            ctx.lineWidth = 1.5;
+                            ctx.globalAlpha = 1;
+                            ctx.stroke();
+                        }
                     }
 
                     for (let i = 0; i < samples.length; ++i) {
@@ -196,16 +198,36 @@ ApplicationWindow {
                     const rsrpRange = scaledRange("rsrp", -120, -60, 12);
                     const sinrRange = scaledRange("sinr", -10, 30, 8);
 
+                    drawSeries(ctx, samples, "rsrp", window.routerModel.rsrpColor, rsrpRange,
+                               left, top, plotWidth, plotHeight, startTime, endTime, true);
+                    drawSeries(ctx, samples, "sinr", window.routerModel.sinrColor, sinrRange,
+                               left, top, plotWidth, plotHeight, startTime, endTime, true);
+
                     ctx.font = "10px sans-serif";
                     ctx.textBaseline = "middle";
                     ctx.lineWidth = 1;
+                    ctx.strokeStyle = "#808080";
+                    ctx.globalAlpha = 0.3;
+                    for (let column = 0; column <= 5; ++column) {
+                        const x = left + plotWidth * column / 5;
+                        ctx.beginPath();
+                        for (let y = top; y < bottom; y += 6) {
+                            ctx.moveTo(x, y);
+                            ctx.lineTo(x, Math.min(y + 2.5, bottom));
+                        }
+                        ctx.stroke();
+                    }
                     for (let tick = 0; tick <= 4; ++tick) {
                         const y = top + plotHeight * tick / 4;
                         const rsrpValue = rsrpRange.max - (rsrpRange.max - rsrpRange.min) * tick / 4;
                         const sinrValue = sinrRange.max - (sinrRange.max - sinrRange.min) * tick / 4;
-                        ctx.strokeStyle = window.palette.mid;
-                        ctx.globalAlpha = 0.25;
-                        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+                        ctx.beginPath();
+                        for (let x = left; x < right; x += 6) {
+                            ctx.moveTo(x, y);
+                            ctx.lineTo(Math.min(x + 2.5, right), y);
+                        }
+                        ctx.globalAlpha = 0.3;
+                        ctx.stroke();
                         ctx.globalAlpha = 0.85;
                         ctx.fillStyle = window.routerModel.rsrpColor;
                         ctx.textAlign = "right";
@@ -216,9 +238,9 @@ ApplicationWindow {
                     }
                     ctx.globalAlpha = 1;
                     drawSeries(ctx, samples, "rsrp", window.routerModel.rsrpColor, rsrpRange,
-                               left, top, plotWidth, plotHeight, startTime, endTime);
+                               left, top, plotWidth, plotHeight, startTime, endTime, false);
                     drawSeries(ctx, samples, "sinr", window.routerModel.sinrColor, sinrRange,
-                               left, top, plotWidth, plotHeight, startTime, endTime);
+                               left, top, plotWidth, plotHeight, startTime, endTime, false);
 
                     ctx.fillStyle = window.palette.mid;
                     ctx.font = "9px sans-serif";
