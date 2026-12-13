@@ -13,6 +13,14 @@ ApplicationWindow {
     title: "Cudy Signal"
     color: palette.window
 
+    Component.onCompleted: {
+        const savedSize = window.routerModel.windowSize();
+        width = savedSize.width;
+        height = savedSize.height;
+    }
+    onWidthChanged: window.routerModel.saveWindowSize(width, height)
+    onHeightChanged: window.routerModel.saveWindowSize(width, height)
+
     header: ToolBar {
         RowLayout {
             anchors.fill: parent
@@ -69,23 +77,142 @@ ApplicationWindow {
                 }
             }
         }
-        Label {
-            text: "RSRP: " + (window.routerModel.rsrp !== undefined && window.routerModel.rsrp !== null ? window.routerModel.rsrp + " dBm" : "N/A")
-            font.pointSize: Math.max(8, Qt.application.font.pointSize * 1.5)
-            horizontalAlignment: Text.AlignLeft
-        }
-        Label {
-            text: "SINR: " + (window.routerModel.sinr !== undefined && window.routerModel.sinr !== null
-                ?  window.routerModel.sinr + " dB" : "N/A")
-            font.pointSize: Math.max(8, Qt.application.font.pointSize * 1.5)
-            horizontalAlignment: Text.AlignLeft
-        }
-        Item { Layout.fillHeight: true }
-        Label {
-            visible: window.routerModel.busy
-            text: "Connecting to router…"
-            opacity: 0.65
+        RowLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 12
+
+            ColumnLayout {
+                Layout.preferredWidth: 105
+                Layout.maximumWidth: 130
+                Layout.alignment: Qt.AlignVCenter
+                Label {
+                    text: "RSRP"
+                    color: window.routerModel.rsrpColor
+                    font.pointSize: Math.max(8, Qt.application.font.pointSize * 0.9)
+                }
+                Label {
+                    text: window.routerModel.rsrp !== undefined && window.routerModel.rsrp !== null
+                          ? window.routerModel.rsrp + " dBm" : "N/A"
+                    font.pointSize: Math.max(8, Qt.application.font.pointSize * 1.5)
+                }
+                Label {
+                    text: "SINR"
+                    color: window.routerModel.sinrColor
+                    font.pointSize: Math.max(8, Qt.application.font.pointSize * 0.9)
+                }
+                Label {
+                    text: window.routerModel.sinr !== undefined && window.routerModel.sinr !== null
+                          ? window.routerModel.sinr + " dB" : "N/A"
+                    font.pointSize: Math.max(8, Qt.application.font.pointSize * 1.5)
+                }
+            }
+
+            Canvas {
+                id: signalHistory
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumWidth: 180
+                Layout.minimumHeight: 125
+
+                function scaledRange(key, fallbackMin, fallbackMax, minimumSpan) {
+                    let lo = Infinity;
+                    let hi = -Infinity;
+                    const samples = window.routerModel.history;
+                    for (let i = 0; i < samples.length; ++i) {
+                        const value = samples[i][key];
+                        if (value === null || value === undefined || !isFinite(value)) continue;
+                        lo = Math.min(lo, Number(value));
+                        hi = Math.max(hi, Number(value));
+                    }
+                    if (!isFinite(lo) || !isFinite(hi)) return { min: fallbackMin, max: fallbackMax };
+                    let span = Math.max(hi - lo, minimumSpan);
+                    const center = (hi + lo) / 2;
+                    span *= 1.2;
+                    return { min: center - span / 2, max: center + span / 2 };
+                }
+
+                function drawSeries(ctx, samples, key, color, range, left, top, plotWidth, plotHeight, startTime, endTime) {
+                    ctx.beginPath();
+                    let started = false;
+                    for (let i = 0; i < samples.length; ++i) {
+                        const point = samples[i];
+                        const value = point[key];
+                        if (value === null || value === undefined || !isFinite(value)) {
+                            started = false;
+                            continue;
+                        }
+                        const x = left + Math.max(0, Math.min(1, (point.time - startTime) / (endTime - startTime))) * plotWidth;
+                        const y = top + (1 - (Number(value) - range.min) / (range.max - range.min)) * plotHeight;
+                        if (!started) { ctx.moveTo(x, y); started = true; }
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+
+                    const left = 38;
+                    const right = width - 38;
+                    const top = 20;
+                    const bottom = height - 23;
+                    const plotWidth = right - left;
+                    const plotHeight = bottom - top;
+                    if (plotWidth <= 0 || plotHeight <= 0) return;
+
+                    const samples = window.routerModel.history;
+                    const now = samples.length ? samples[samples.length - 1].time : Date.now();
+                    const endTime = now;
+                    const startTime = endTime - 10 * 60 * 1000;
+                    const rsrpRange = scaledRange("rsrp", -120, -60, 12);
+                    const sinrRange = scaledRange("sinr", -10, 30, 8);
+
+                    ctx.font = "10px sans-serif";
+                    ctx.textBaseline = "middle";
+                    ctx.lineWidth = 1;
+                    for (let tick = 0; tick <= 4; ++tick) {
+                        const y = top + plotHeight * tick / 4;
+                        const rsrpValue = rsrpRange.max - (rsrpRange.max - rsrpRange.min) * tick / 4;
+                        const sinrValue = sinrRange.max - (sinrRange.max - sinrRange.min) * tick / 4;
+                        ctx.strokeStyle = window.palette.mid;
+                        ctx.globalAlpha = 0.25;
+                        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+                        ctx.globalAlpha = 0.85;
+                        ctx.fillStyle = window.routerModel.rsrpColor;
+                        ctx.textAlign = "right";
+                        ctx.fillText(Math.round(rsrpValue), left - 5, y);
+                        ctx.fillStyle = window.routerModel.sinrColor;
+                        ctx.textAlign = "left";
+                        ctx.fillText(Math.round(sinrValue), right + 5, y);
+                    }
+                    ctx.globalAlpha = 1;
+                    drawSeries(ctx, samples, "rsrp", window.routerModel.rsrpColor, rsrpRange,
+                               left, top, plotWidth, plotHeight, startTime, endTime);
+                    drawSeries(ctx, samples, "sinr", window.routerModel.sinrColor, sinrRange,
+                               left, top, plotWidth, plotHeight, startTime, endTime);
+
+                    ctx.fillStyle = window.palette.mid;
+                    ctx.font = "9px sans-serif";
+                    ctx.textAlign = "left";
+                    ctx.textBaseline = "bottom";
+                    ctx.fillText("−10 min", left, height - 2);
+                    ctx.textAlign = "right";
+                    ctx.fillText("now", right, height - 2);
+                }
+
+                Connections {
+                    target: window.routerModel
+                    function onHistoryChanged() { signalHistory.requestPaint(); }
+                    function onSettingsChanged() { signalHistory.requestPaint(); }
+                }
+                Component.onCompleted: requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+            }
         }
         Label {
             visible: window.routerModel.errorMessage !== ""
@@ -94,10 +221,21 @@ ApplicationWindow {
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }
-        Label {
-            text: window.routerModel.paused ? "Paused" : (window.routerModel.lastUpdate ? "Updated " + window.routerModel.lastUpdate : "Not connected")
-            opacity: 0.6
-            font.pointSize: Math.max(8, Qt.application.font.pointSize * 0.85)
+        RowLayout {
+            Layout.fillWidth: true
+            Label {
+                text: window.routerModel.paused ? "Paused" : (window.routerModel.lastUpdate ? "Updated " + window.routerModel.lastUpdate : "Not connected")
+                opacity: 0.6
+                font.pointSize: Math.max(8, Qt.application.font.pointSize * 0.85)
+                Layout.fillWidth: true
+            }
+            BusyIndicator {
+                running: window.routerModel.busy
+                opacity: running ? 1 : 0
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+            }
         }
     }
 
@@ -109,19 +247,77 @@ ApplicationWindow {
         width: Math.min(window.width - 32, 440)
         x: (window.width - width) / 2
         y: (window.height - height) / 2
-        contentItem: GridLayout {
-            columns: 2
-            Label { text: "Router URL" }
-            TextField { text: window.routerModel.routerUrl; onEditingFinished: window.routerModel.routerUrl = text; Layout.fillWidth: true; placeholderText: "https://192.168.10.1" }
-            Label { text: "Password" }
-            TextField { text: window.routerModel.password; onEditingFinished: window.routerModel.password = text; echoMode: TextInput.Password; Layout.fillWidth: true }
-            Label { text: "Login salt" }
-            TextField { text: window.routerModel.salt; onEditingFinished: window.routerModel.salt = text; Layout.fillWidth: true; placeholderText: "Auto-discover with avahi-browse" }
-            Label { text: "Cellular interface" }
-            TextField { text: window.routerModel.cellularInterface; onEditingFinished: window.routerModel.cellularInterface = text; Layout.fillWidth: true; placeholderText: "4g" }
-            Label { text: "Poll interval (ms)" }
-            SpinBox { from: 1000; to: 3600000; stepSize: 500; value: window.routerModel.pollIntervalMs; onValueModified: window.routerModel.pollIntervalMs = value }
-            Label { text: "An empty salt is discovered from the router with avahi-browse."; wrapMode: Text.Wrap; Layout.columnSpan: 2; Layout.fillWidth: true; opacity: 0.7 }
+        contentItem: ScrollView {
+            id: settingsScroll
+            clip: true
+            implicitWidth: Math.min(window.width - 64, 408)
+            implicitHeight: Math.min(settingsForm.implicitHeight + 6, window.height * 0.65)
+            contentWidth: availableWidth
+            contentHeight: settingsForm.implicitHeight + 6
+
+            GridLayout {
+                id: settingsForm
+                x: 5
+                y: 3
+                width: settingsScroll.availableWidth - x*2
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 8
+
+                Label { text: "Router URL" }
+                TextField { text: window.routerModel.routerUrl; onEditingFinished: window.routerModel.routerUrl = text; Layout.fillWidth: true; placeholderText: "https://192.168.10.1" }
+                Label { text: "Password" }
+                TextField { text: window.routerModel.password; onEditingFinished: window.routerModel.password = text; echoMode: TextInput.Password; Layout.fillWidth: true }
+                Label { text: "Login salt" }
+                TextField { text: window.routerModel.salt; onEditingFinished: window.routerModel.salt = text; Layout.fillWidth: true; placeholderText: "Auto-discover with avahi-browse" }
+                Label { text: "Cellular interface" }
+                TextField { text: window.routerModel.cellularInterface; onEditingFinished: window.routerModel.cellularInterface = text; Layout.fillWidth: true; placeholderText: "4g" }
+                Label { text: "Poll interval (ms)" }
+                SpinBox { from: 1000; to: 3600000; stepSize: 500; value: window.routerModel.pollIntervalMs; onValueModified: window.routerModel.pollIntervalMs = value }
+                Label { text: "RSRP graph color" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    TextField {
+                        text: window.routerModel.rsrpColor
+                        placeholderText: "#e6b800"
+                        Layout.fillWidth: true
+                        onEditingFinished: {
+                            window.routerModel.rsrpColor = text;
+                            text = window.routerModel.rsrpColor;
+                        }
+                    }
+                    Rectangle {
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        radius: 3
+                        color: window.routerModel.rsrpColor
+                        border.color: window.palette.mid
+                        border.width: 1
+                    }
+                }
+                Label { text: "SINR graph color" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    TextField {
+                        text: window.routerModel.sinrColor
+                        placeholderText: "#3396ff"
+                        Layout.fillWidth: true
+                        onEditingFinished: {
+                            window.routerModel.sinrColor = text;
+                            text = window.routerModel.sinrColor;
+                        }
+                    }
+                    Rectangle {
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        radius: 3
+                        color: window.routerModel.sinrColor
+                        border.color: window.palette.mid
+                        border.width: 1
+                    }
+                }
+                Label { text: "An empty salt is discovered from the router with avahi-browse."; wrapMode: Text.Wrap; Layout.columnSpan: 2; Layout.fillWidth: true; opacity: 0.7 }
+            }
         }
     }
 }

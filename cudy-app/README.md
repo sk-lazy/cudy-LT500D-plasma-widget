@@ -1,7 +1,9 @@
 # Cudy Signal
 
 Standalone Qt Quick application for Cudy router cellular status. It displays
-the LTE band frequency, RSRP, SINR, signal bars, network and public IP.
+the LTE band frequency, RSRP, SINR, signal bars, network and public IP, with a
+rolling signal history graph. The RSRP and SINR graph colors can be edited in
+Settings.
 
 ## Build and run
 

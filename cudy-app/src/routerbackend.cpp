@@ -1,6 +1,8 @@
 #include "routerbackend.h"
 
 #include <QCryptographicHash>
+#include <QColor>
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -38,12 +40,20 @@ QString rpcError(const QJsonObject &error)
 }
 }
 
-RouterBackend::RouterBackend(QObject *parent) : QObject(parent), m_timer(new QTimer(this))
+RouterBackend::RouterBackend(QObject *parent) : QObject(parent), m_timer(new QTimer(this)),
+    m_windowSaveTimer(new QTimer(this))
 {
     loadSettings();
     m_timer->setInterval(m_pollIntervalMs);
     connect(m_timer, &QTimer::timeout, this, &RouterBackend::poll);
     m_timer->start();
+    m_windowSaveTimer->setSingleShot(true);
+    m_windowSaveTimer->setInterval(300);
+    connect(m_windowSaveTimer, &QTimer::timeout, this, &RouterBackend::persistWindowSize);
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
+        m_windowSaveTimer->stop();
+        persistWindowSize();
+    });
     QTimer::singleShot(0, this, &RouterBackend::poll);
 }
 
@@ -55,6 +65,12 @@ void RouterBackend::loadSettings()
     m_salt = s.value("salt").toString();
     m_cellularInterface = s.value("cellularInterface", m_cellularInterface).toString();
     m_pollIntervalMs = qBound(1000, s.value("pollIntervalMs", m_pollIntervalMs).toInt(), 3600000);
+    m_rsrpColor = s.value("rsrpColor", m_rsrpColor).toString();
+    m_sinrColor = s.value("sinrColor", m_sinrColor).toString();
+    if (!QColor(m_rsrpColor).isValid()) m_rsrpColor = QStringLiteral("#e6b800");
+    if (!QColor(m_sinrColor).isValid()) m_sinrColor = QStringLiteral("#3396ff");
+    m_windowWidth = qMax(340, s.value("windowWidth", m_windowWidth).toInt());
+    m_windowHeight = qMax(250, s.value("windowHeight", m_windowHeight).toInt());
 }
 
 void RouterBackend::saveSettings()
@@ -65,18 +81,54 @@ void RouterBackend::saveSettings()
     s.setValue("salt", m_salt);
     s.setValue("cellularInterface", m_cellularInterface);
     s.setValue("pollIntervalMs", m_pollIntervalMs);
+    s.setValue("rsrpColor", m_rsrpColor);
+    s.setValue("sinrColor", m_sinrColor);
 }
 
 QString RouterBackend::routerUrl() const { return m_routerUrl; }
-void RouterBackend::setRouterUrl(const QString &value) { if (m_routerUrl == value) return; m_routerUrl = value; m_token.clear(); m_discoveredSalt.clear(); saveSettings(); emit settingsChanged(); }
+void RouterBackend::setRouterUrl(const QString &value)
+{
+    if (m_routerUrl == value) return;
+    m_routerUrl = value;
+    m_token.clear();
+    m_discoveredSalt.clear();
+    m_history.clear();
+    saveSettings();
+    emit settingsChanged();
+    emit historyChanged();
+}
 QString RouterBackend::password() const { return m_password; }
 void RouterBackend::setPassword(const QString &value) { if (m_password == value) return; m_password = value; m_token.clear(); saveSettings(); emit settingsChanged(); }
 QString RouterBackend::salt() const { return m_salt; }
 void RouterBackend::setSalt(const QString &value) { if (m_salt == value) return; m_salt = value; m_token.clear(); m_discoveredSalt.clear(); saveSettings(); emit settingsChanged(); }
 QString RouterBackend::cellularInterface() const { return m_cellularInterface; }
-void RouterBackend::setCellularInterface(const QString &value) { if (m_cellularInterface == value) return; m_cellularInterface = value; saveSettings(); emit settingsChanged(); }
+void RouterBackend::setCellularInterface(const QString &value)
+{
+    if (m_cellularInterface == value) return;
+    m_cellularInterface = value;
+    m_history.clear();
+    saveSettings();
+    emit settingsChanged();
+    emit historyChanged();
+}
 
 int RouterBackend::pollIntervalMs() const { return m_pollIntervalMs; }
+QString RouterBackend::rsrpColor() const { return m_rsrpColor; }
+void RouterBackend::setRsrpColor(const QString &value)
+{
+    if (!QColor(value).isValid() || m_rsrpColor == value) return;
+    m_rsrpColor = value;
+    saveSettings();
+    emit settingsChanged();
+}
+QString RouterBackend::sinrColor() const { return m_sinrColor; }
+void RouterBackend::setSinrColor(const QString &value)
+{
+    if (!QColor(value).isValid() || m_sinrColor == value) return;
+    m_sinrColor = value;
+    saveSettings();
+    emit settingsChanged();
+}
 void RouterBackend::setPollIntervalMs(int value)
 {
     value = qBound(1000, value, 3600000);
@@ -106,6 +158,7 @@ QVariant RouterBackend::sinr() const { return m_sinr; }
 int RouterBackend::bars() const { return m_bars; }
 QString RouterBackend::quality() const { return m_quality; }
 QString RouterBackend::lastUpdate() const { return m_lastUpdate; }
+QVariantList RouterBackend::history() const { return m_history; }
 
 void RouterBackend::setBusy(bool value)
 {
@@ -271,6 +324,25 @@ void RouterBackend::poll()
 
 void RouterBackend::refresh() { if (m_busy) return; poll(); }
 
+QVariantMap RouterBackend::windowSize() const
+{
+    return {{QStringLiteral("width"), m_windowWidth}, {QStringLiteral("height"), m_windowHeight}};
+}
+
+void RouterBackend::saveWindowSize(int width, int height)
+{
+    m_windowWidth = qMax(340, width);
+    m_windowHeight = qMax(250, height);
+    m_windowSaveTimer->start();
+}
+
+void RouterBackend::persistWindowSize()
+{
+    QSettings s;
+    s.setValue("windowWidth", m_windowWidth);
+    s.setValue("windowHeight", m_windowHeight);
+}
+
 void RouterBackend::fetchCellular()
 {
     rpc(appPath, QStringLiteral("cellular.getstatus"), {m_cellularInterface.trimmed()}, m_token,
@@ -311,8 +383,21 @@ void RouterBackend::fetchCellular()
             m_lastUpdate = locale.toString(updatedAt.date(), QLocale::ShortFormat)
                            + QLatin1Char(' ')
                            + locale.toString(updatedAt.time(), QStringLiteral("HH:mm:ss"));
+            const qint64 sampleTime = updatedAt.toMSecsSinceEpoch();
+            QVariantMap sample;
+            sample.insert(QStringLiteral("time"), sampleTime);
+            sample.insert(QStringLiteral("rsrp"), m_rsrp);
+            sample.insert(QStringLiteral("sinr"), m_sinr);
+            m_history.append(sample);
+            const qint64 oldestAllowed = sampleTime - 10 * 60 * 1000;
+            while (!m_history.isEmpty()
+                   && m_history.first().toMap().value(QStringLiteral("time")).toLongLong() < oldestAllowed) {
+                m_history.removeFirst();
+            }
+            while (m_history.size() > 600) m_history.removeFirst();
             m_errorMessage.clear();
             setBusy(false);
+            emit historyChanged();
             emit statusChanged();
         });
 }

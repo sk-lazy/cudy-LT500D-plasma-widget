@@ -16,6 +16,8 @@ class RouterBackend : public QObject
     Q_PROPERTY(QString salt READ salt WRITE setSalt NOTIFY settingsChanged)
     Q_PROPERTY(QString cellularInterface READ cellularInterface WRITE setCellularInterface NOTIFY settingsChanged)
     Q_PROPERTY(int pollIntervalMs READ pollIntervalMs WRITE setPollIntervalMs NOTIFY settingsChanged)
+    Q_PROPERTY(QString rsrpColor READ rsrpColor WRITE setRsrpColor NOTIFY settingsChanged)
+    Q_PROPERTY(QString sinrColor READ sinrColor WRITE setSinrColor NOTIFY settingsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY statusChanged)
@@ -29,6 +31,7 @@ class RouterBackend : public QObject
     Q_PROPERTY(int bars READ bars NOTIFY statusChanged)
     Q_PROPERTY(QString quality READ quality NOTIFY statusChanged)
     Q_PROPERTY(QString lastUpdate READ lastUpdate NOTIFY statusChanged)
+    Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
 
 public:
     explicit RouterBackend(QObject *parent = nullptr);
@@ -38,19 +41,25 @@ public:
     QString salt() const; void setSalt(const QString &value);
     QString cellularInterface() const; void setCellularInterface(const QString &value);
     int pollIntervalMs() const; void setPollIntervalMs(int value);
+    QString rsrpColor() const; void setRsrpColor(const QString &value);
+    QString sinrColor() const; void setSinrColor(const QString &value);
     bool busy() const; bool paused() const; void setPaused(bool value);
     QString errorMessage() const;
     QString operatorName() const; QString network() const; QString band() const;
     QString frequency() const; QString ip() const; QVariant rsrp() const;
     QVariant sinr() const; int bars() const; QString quality() const; QString lastUpdate() const;
+    QVariantList history() const;
 
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE QVariantMap windowSize() const;
+    Q_INVOKABLE void saveWindowSize(int width, int height);
 
 signals:
     void settingsChanged();
     void busyChanged();
     void pausedChanged();
     void statusChanged();
+    void historyChanged();
 
 private:
     using RpcCallback = std::function<void(bool, const QJsonValue &, const QString &, const QString &)>;
@@ -64,6 +73,7 @@ private:
              const QString &token, RpcCallback callback);
     void setBusy(bool value);
     void setError(const QString &message);
+    void persistWindowSize();
     QString discoverSalt() const;
     static QString loginHash(const QString &password, const QString &salt, const QString &challenge);
     static int signalBars(const QVariant &rsrp);
@@ -76,6 +86,8 @@ private:
     QString m_cellularInterface = QStringLiteral("4g");
     QString m_token;
     int m_pollIntervalMs = 5000;
+    QString m_rsrpColor = QStringLiteral("#e6b800");
+    QString m_sinrColor = QStringLiteral("#3396ff");
     bool m_busy = false;
     bool m_paused = false;
     QString m_errorMessage;
@@ -89,5 +101,9 @@ private:
     int m_bars = 0;
     QString m_quality = QStringLiteral("Unknown");
     QString m_lastUpdate;
+    QVariantList m_history;
+    int m_windowWidth = 430;
+    int m_windowHeight = 300;
     QTimer *m_timer = nullptr;
+    QTimer *m_windowSaveTimer = nullptr;
 };
