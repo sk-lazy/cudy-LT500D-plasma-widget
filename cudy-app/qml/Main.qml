@@ -133,23 +133,48 @@ ApplicationWindow {
                 }
 
                 function drawSeries(ctx, samples, key, color, range, left, top, plotWidth, plotHeight, startTime, endTime) {
-                    ctx.beginPath();
-                    let started = false;
+                    let segment = [];
+                    function drawSegment(points) {
+                        if (points.length === 0) return;
+                        const coordinates = [];
+                        for (let j = 0; j < points.length; ++j) {
+                            const point = points[j];
+                            const x = left + Math.max(0, Math.min(1, (point.time - startTime) / (endTime - startTime))) * plotWidth;
+                            const y = top + (1 - (Number(point[key]) - range.min) / (range.max - range.min)) * plotHeight;
+                            coordinates.push({ x: x, y: y });
+                        }
+
+                        ctx.beginPath();
+                        ctx.moveTo(coordinates[0].x, top + plotHeight);
+                        for (let j = 0; j < coordinates.length; ++j)
+                            ctx.lineTo(coordinates[j].x, coordinates[j].y);
+                        ctx.lineTo(coordinates[coordinates.length - 1].x, top + plotHeight);
+                        ctx.closePath();
+                        ctx.fillStyle = color;
+                        ctx.globalAlpha = 0.16;
+                        ctx.fill();
+
+                        ctx.beginPath();
+                        ctx.moveTo(coordinates[0].x, coordinates[0].y);
+                        for (let j = 1; j < coordinates.length; ++j)
+                            ctx.lineTo(coordinates[j].x, coordinates[j].y);
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = 1.5;
+                        ctx.globalAlpha = 1;
+                        ctx.stroke();
+                    }
+
                     for (let i = 0; i < samples.length; ++i) {
                         const point = samples[i];
                         const value = point[key];
                         if (value === null || value === undefined || !isFinite(value)) {
-                            started = false;
+                            drawSegment(segment);
+                            segment = [];
                             continue;
                         }
-                        const x = left + Math.max(0, Math.min(1, (point.time - startTime) / (endTime - startTime))) * plotWidth;
-                        const y = top + (1 - (Number(value) - range.min) / (range.max - range.min)) * plotHeight;
-                        if (!started) { ctx.moveTo(x, y); started = true; }
-                        else ctx.lineTo(x, y);
+                        segment.push(point);
                     }
-                    ctx.strokeStyle = color;
-                    ctx.lineWidth = 1.5;
-                    ctx.stroke();
+                    drawSegment(segment);
                 }
 
                 onPaint: {
