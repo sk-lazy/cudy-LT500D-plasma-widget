@@ -3,6 +3,6 @@ Type=Application
 Name=Cudy Signal
 Comment=Cellular signal status for Cudy routers
 Exec=cudy-signal
-Icon=network-cellular
+Icon=org.example.cudysignal
 Categories=Network;Utility;
 Terminal=false

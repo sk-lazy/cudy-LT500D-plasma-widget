@@ -20,9 +20,18 @@ qt_add_qml_module(cudy-signal
     QML_FILES qml/Main.qml
 )
 
+qt_add_resources(cudy-signal app_icon_resource
+    PREFIX "/"
+    FILES Cudy_Signal_Icon.png
+)
+
 target_link_libraries(cudy-signal PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network
 )
 
 install(TARGETS cudy-signal RUNTIME DESTINATION bin)
 install(FILES packaging/org.example.cudysignal.desktop DESTINATION share/applications)
+install(FILES Cudy_Signal_Icon.png
+    DESTINATION share/icons/hicolor/1024x1024/apps
+    RENAME org.example.cudysignal.png
+)

@@ -5,12 +5,19 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: window
     property var routerModel: router
+    readonly property string routerTitle: {
+        const model = window.routerModel.routerModel;
+        const firmware = window.routerModel.firmwareVersion;
+        if (!model && !firmware) return "Cudy Router";
+        const brandedModel = model && !model.toLowerCase().startsWith("cudy") ? "Cudy " + model : model;
+        return (brandedModel || "Cudy Router") + (firmware ? " · FW " + firmware : "");
+    }
     width: 430
     height: 300
     minimumWidth: 340
     minimumHeight: 250
     visible: true
-    title: "Cudy Signal"
+    title: "LTE Signal"
     color: palette.window
 
     Component.onCompleted: {
@@ -26,7 +33,7 @@ ApplicationWindow {
             anchors.fill: parent
             anchors.leftMargin: 12
             anchors.rightMargin: 8
-            Label { text: "Cudy Signal"; font.bold: true; Layout.fillWidth: true }
+            Label { text: window.routerTitle; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
             ToolButton { text: window.routerModel.paused ? "▶" : "Ⅱ"; onClicked: window.routerModel.paused = !window.routerModel.paused; ToolTip.text: window.routerModel.paused ? "Resume polling" : "Pause polling"; ToolTip.visible: hovered }
             ToolButton { text: "↻"; enabled: !window.routerModel.busy; onClicked: window.routerModel.refresh(); ToolTip.text: "Refresh now"; ToolTip.visible: hovered }
             ToolButton { text: "⚙"; onClicked: settings.open(); ToolTip.text: "Settings"; ToolTip.visible: hovered }

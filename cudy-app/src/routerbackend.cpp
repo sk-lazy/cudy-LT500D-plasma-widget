@@ -15,6 +15,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QSslError>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
@@ -37,6 +38,59 @@ QString rpcError(const QJsonObject &error)
     if (code == -32003) return QStringLiteral("Router rejected authentication");
     if (code == -32601) return QStringLiteral("Not supported by this firmware");
     return QStringLiteral("Router RPC failed (code %1)").arg(code);
+}
+
+QString normalizedKey(QString key)
+{
+    key.remove(QLatin1Char('_'));
+    key.remove(QLatin1Char('-'));
+    key.remove(QLatin1Char(' '));
+    return key.toLower();
+}
+
+QString scalarString(const QJsonValue &value)
+{
+    if (value.isString()) return value.toString().trimmed();
+    if (value.isDouble()) return QString::number(value.toDouble());
+    return {};
+}
+
+QString findJsonField(const QJsonValue &value, const QString &wantedKey, int depth = 0)
+{
+    if (depth > 8) return {};
+    if (value.isObject()) {
+        const QJsonObject object = value.toObject();
+        for (auto it = object.begin(); it != object.end(); ++it) {
+            if (normalizedKey(it.key()) == wantedKey) {
+                const QString result = scalarString(it.value());
+                if (!result.isEmpty()) return result;
+            }
+        }
+        for (auto it = object.begin(); it != object.end(); ++it) {
+            const QString result = findJsonField(it.value(), wantedKey, depth + 1);
+            if (!result.isEmpty()) return result;
+        }
+    } else if (value.isArray()) {
+        for (const QJsonValue &item : value.toArray()) {
+            const QString result = findJsonField(item, wantedKey, depth + 1);
+            if (!result.isEmpty()) return result;
+        }
+    }
+    return {};
+}
+
+QString decodeAvahiText(QString value)
+{
+    QString decoded;
+    for (qsizetype i = 0; i < value.size(); ++i) {
+        if (value.at(i) == QLatin1Char('\\') && i + 3 < value.size()) {
+            bool ok = false;
+            const int code = value.mid(i + 1, 3).toInt(&ok, 10);
+            if (ok) { decoded.append(QChar(code)); i += 3; continue; }
+        }
+        decoded.append(value.at(i));
+    }
+    return decoded;
 }
 }
 
@@ -86,6 +140,8 @@ void RouterBackend::saveSettings()
 }
 
 QString RouterBackend::routerUrl() const { return m_routerUrl; }
+QString RouterBackend::routerModel() const { return m_routerModel; }
+QString RouterBackend::firmwareVersion() const { return m_firmwareVersion; }
 void RouterBackend::setRouterUrl(const QString &value)
 {
     if (m_routerUrl == value) return;
@@ -93,8 +149,12 @@ void RouterBackend::setRouterUrl(const QString &value)
     m_token.clear();
     m_discoveredSalt.clear();
     m_history.clear();
+    m_routerModel.clear();
+    m_firmwareVersion.clear();
+    m_metadataLoaded = false;
     saveSettings();
     emit settingsChanged();
+    emit statusChanged();
     emit historyChanged();
 }
 QString RouterBackend::password() const { return m_password; }
@@ -181,7 +241,7 @@ QString RouterBackend::loginHash(const QString &password, const QString &salt, c
     return QString::fromLatin1(hash(hash((password + salt).toUtf8()) + challenge.toUtf8()));
 }
 
-QString RouterBackend::discoverSalt() const
+QString RouterBackend::discoverSalt()
 {
     QProcess process;
     process.start(QStringLiteral("avahi-browse"), {QStringLiteral("-rtp"), QStringLiteral("_http._tcp")});
@@ -196,22 +256,57 @@ QString RouterBackend::discoverSalt() const
         const QStringList fields = line.split(QLatin1Char(';'));
         if (fields.size() < 10 || fields.at(7) != host) continue;
         const QString joined = fields.mid(9).join(QLatin1Char(';'));
-        const qsizetype start = joined.indexOf(QStringLiteral("salt="));
-        if (start < 0) continue;
         QString result;
-        const QString encoded = joined.mid(start + 5).section(QLatin1Char('"'), 0, 0);
-        for (qsizetype i = 0; i < encoded.size(); ++i) {
-            if (encoded.at(i) == QLatin1Char('\\') && i + 3 < encoded.size()
-                && encoded.mid(i + 1, 3).toInt() > 0) {
-                bool ok = false;
-                const int code = encoded.mid(i + 1, 3).toInt(&ok);
-                if (ok) { result.append(QChar(code)); i += 3; continue; }
+        const QRegularExpression quotedValue(QStringLiteral("\"([^\"]*)\""));
+        auto matches = quotedValue.globalMatch(joined);
+        while (matches.hasNext()) {
+            const QString entry = matches.next().captured(1);
+            const qsizetype separator = entry.indexOf(QLatin1Char('='));
+            if (separator < 0) continue;
+            const QString key = normalizedKey(entry.left(separator).trimmed());
+            const QString value = decodeAvahiText(entry.mid(separator + 1));
+            if (key == QStringLiteral("salt")) result = value;
+            if (m_routerModel.isEmpty()
+                && (key == QStringLiteral("model") || key == QStringLiteral("modelname")
+                    || key == QStringLiteral("devicemodel") || key == QStringLiteral("product")
+                    || key == QStringLiteral("productname"))) {
+                m_routerModel = value;
             }
-            result.append(encoded.at(i));
+            if (m_firmwareVersion.isEmpty()
+                && (key == QStringLiteral("firmware") || key == QStringLiteral("firmwareversion")
+                    || key == QStringLiteral("fwversion") || key == QStringLiteral("fwver")
+                    || key == QStringLiteral("softwareversion") || key == QStringLiteral("version"))) {
+                m_firmwareVersion = value;
+            }
         }
+        if (!m_routerModel.isEmpty() || !m_firmwareVersion.isEmpty()) emit statusChanged();
         return result;
     }
     return {};
+}
+
+void RouterBackend::captureMetadata(const QJsonValue &value)
+{
+    bool changed = false;
+    if (m_routerModel.isEmpty()) {
+        const QStringList keys{QStringLiteral("model"), QStringLiteral("modelname"),
+                               QStringLiteral("devicemodel"), QStringLiteral("hardwaremodel"),
+                               QStringLiteral("productname"), QStringLiteral("product")};
+        for (const QString &key : keys) {
+            m_routerModel = findJsonField(value, key);
+            if (!m_routerModel.isEmpty()) { changed = true; break; }
+        }
+    }
+    if (m_firmwareVersion.isEmpty()) {
+        const QStringList keys{QStringLiteral("firmwareversion"), QStringLiteral("fwversion"),
+                               QStringLiteral("fwver"), QStringLiteral("softwareversion"),
+                               QStringLiteral("firmware"), QStringLiteral("version")};
+        for (const QString &key : keys) {
+            m_firmwareVersion = findJsonField(value, key);
+            if (!m_firmwareVersion.isEmpty()) { changed = true; break; }
+        }
+    }
+    if (changed) emit statusChanged();
 }
 
 void RouterBackend::ensureSalt(std::function<void(bool)> callback)
@@ -243,7 +338,7 @@ void RouterBackend::rpc(const QString &path, const QString &method, const QJsonA
     QJsonObject body{{QStringLiteral("method"), method}, {QStringLiteral("params"), params}};
     QNetworkReply *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     connect(reply, &QNetworkReply::sslErrors, reply, [reply](const QList<QSslError> &) { reply->ignoreSslErrors(); });
-    connect(reply, &QNetworkReply::finished, this, [reply, callback = std::move(callback)] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, callback = std::move(callback)] {
         const QByteArray data = reply->readAll();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QString setCookie = QString::fromLatin1(reply->rawHeader("Set-Cookie"));
@@ -276,6 +371,7 @@ void RouterBackend::rpc(const QString &path, const QString &method, const QJsonA
             reply->deleteLater();
             return;
         }
+        captureMetadata(object);
         const QString token = QRegularExpression(QStringLiteral("(?:sysauth|stok)=([^;]+)")).match(setCookie).captured(1);
         callback(true, object.value(QStringLiteral("result")), {}, token);
         reply->deleteLater();
@@ -317,8 +413,12 @@ void RouterBackend::poll()
     setBusy(true);
     ensureSalt([this](bool ok) {
         if (!ok) return;
-        if (!m_token.isEmpty()) { fetchCellular(); return; }
-        login([this](bool loggedIn) { if (loggedIn) fetchCellular(); });
+        if (!m_token.isEmpty()) {
+            if (m_metadataLoaded) fetchCellular();
+            else fetchSystemInfo();
+            return;
+        }
+        login([this](bool loggedIn) { if (loggedIn) fetchSystemInfo(); });
     });
 }
 
@@ -341,6 +441,16 @@ void RouterBackend::persistWindowSize()
     QSettings s;
     s.setValue("windowWidth", m_windowWidth);
     s.setValue("windowHeight", m_windowHeight);
+}
+
+void RouterBackend::fetchSystemInfo()
+{
+    rpc(appPath, QStringLiteral("system.info"), {}, m_token,
+        [this](bool ok, const QJsonValue &result, const QString &, const QString &) {
+            if (ok) captureMetadata(result);
+            m_metadataLoaded = true;
+            fetchCellular();
+        });
 }
 
 void RouterBackend::fetchCellular()

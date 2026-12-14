@@ -12,6 +12,8 @@ class RouterBackend : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString routerUrl READ routerUrl WRITE setRouterUrl NOTIFY settingsChanged)
+    Q_PROPERTY(QString routerModel READ routerModel NOTIFY statusChanged)
+    Q_PROPERTY(QString firmwareVersion READ firmwareVersion NOTIFY statusChanged)
     Q_PROPERTY(QString password READ password WRITE setPassword NOTIFY settingsChanged)
     Q_PROPERTY(QString salt READ salt WRITE setSalt NOTIFY settingsChanged)
     Q_PROPERTY(QString cellularInterface READ cellularInterface WRITE setCellularInterface NOTIFY settingsChanged)
@@ -37,6 +39,7 @@ public:
     explicit RouterBackend(QObject *parent = nullptr);
 
     QString routerUrl() const; void setRouterUrl(const QString &value);
+    QString routerModel() const; QString firmwareVersion() const;
     QString password() const; void setPassword(const QString &value);
     QString salt() const; void setSalt(const QString &value);
     QString cellularInterface() const; void setCellularInterface(const QString &value);
@@ -68,18 +71,23 @@ private:
     void poll();
     void ensureSalt(std::function<void(bool)> callback);
     void login(std::function<void(bool)> callback);
+    void fetchSystemInfo();
     void fetchCellular();
     void rpc(const QString &path, const QString &method, const QJsonArray &params,
              const QString &token, RpcCallback callback);
     void setBusy(bool value);
     void setError(const QString &message);
     void persistWindowSize();
-    QString discoverSalt() const;
+    void captureMetadata(const QJsonValue &value);
+    QString discoverSalt();
     static QString loginHash(const QString &password, const QString &salt, const QString &challenge);
     static int signalBars(const QVariant &rsrp);
 
     QNetworkAccessManager m_network;
     QString m_routerUrl = QStringLiteral("https://192.168.10.1");
+    QString m_routerModel;
+    QString m_firmwareVersion;
+    bool m_metadataLoaded = false;
     QString m_password;
     QString m_salt;
     QString m_discoveredSalt;
