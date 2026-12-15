@@ -4,6 +4,7 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickWindow>
 
 int main(int argc, char *argv[])
 {
@@ -11,6 +12,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("CudySignal"));
     QCoreApplication::setApplicationName(QStringLiteral("CudySignal"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Cudy Signal"));
+    QQuickWindow::setTextRenderType(QQuickWindow::TextRenderType::NativeTextRendering);
     app.setWindowIcon(QIcon(QStringLiteral(":/Cudy_Signal_Icon.png")));
 
     RouterBackend backend;
