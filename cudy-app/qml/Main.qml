@@ -101,7 +101,7 @@ ApplicationWindow {
                 Label {
                     text: window.routerModel.rsrp !== undefined && window.routerModel.rsrp !== null
                           ? window.routerModel.rsrp + " dBm" : "N/A"
-                    font.pointSize: Math.max(8, Qt.application.font.pointSize * 1.5)
+                    font.pointSize: Math.max(8, Qt.application.font.pointSize * 1.6)
                 }
                 Label {
                     text: "SINR"
@@ -111,7 +111,7 @@ ApplicationWindow {
                 Label {
                     text: window.routerModel.sinr !== undefined && window.routerModel.sinr !== null
                           ? window.routerModel.sinr + " dB" : "N/A"
-                    font.pointSize: Math.max(8, Qt.application.font.pointSize * 1.5)
+                    font.pointSize: Math.max(8, Qt.application.font.pointSize * 1.6)
                 }
             }
 
